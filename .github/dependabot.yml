@@ -9,8 +9,8 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # Nothing here builds a pull request, so a new major version of js-yaml
-      # needs the site build checked by hand first. update-types stop only
-      # version updates; security updates still arrive.
+      # A new major version of js-yaml can change the site build, so version
+      # updates stop at minor ones. update-types stop only version updates;
+      # security updates still arrive.
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
