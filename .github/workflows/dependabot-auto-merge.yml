@@ -1,11 +1,14 @@
 name: Dependabot auto-merge
-# Dependabot's pull requests merge themselves. Nothing in this repository builds a
-# pull request, and every check runs on main within minutes of a merge, so a patch
-# or minor update (an action re-pinned to a newer commit, an npm patch) is merged
-# as soon as Dependabot opens or updates it. A major update stays open for a
-# person, because its changes to the workflows or the site build need reading.
+# Dependabot's pull requests merge themselves when nothing in them needs a
+# person. A single-dependency patch or minor update (a security fix included)
+# is squash-merged once every other check on the pull request has passed. These
+# stay open for review: a major update, a grouped update, an update whose
+# checks fail, and a package update in a repository whose pull requests run no
+# other check. A GitHub Actions update merges even without other checks: its
+# workflows run as before on the next push or schedule.
 #
 # Only `gh` on the runner is used: no third-party action runs with this token.
+# Every EmpirioLabs-AI repository that uses Dependabot carries this same file.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
@@ -14,31 +17,111 @@ on:
 permissions:
   contents: read
 
+# A newer push to the pull request replaces the run that was waiting.
+concurrency:
+  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   merge:
     name: Merge a patch or minor update
-    if: github.event.pull_request.user.login == 'dependabot[bot]' && github.repository == 'EmpirioLabs-AI/status'
-    runs-on: ubuntu-22.04
+    # Dependabot's own pull request, from a branch of this repository, as
+    # Dependabot last pushed it (a person's commit on it is reviewed by hand).
+    if: >-
+      github.repository_owner == 'EmpirioLabs-AI' &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
     permissions:
-      contents: write
+      actions: read # this run's own check suite, to leave it out
+      checks: read # the other checks on the pull request
+      statuses: read
+      contents: write # the merge
       pull-requests: write
     steps:
-      - name: Merge unless the update is a major version
+      - name: Merge once the other checks pass, unless the update is a major version
         env:
           GH_TOKEN: ${{ github.token }}
           PR_URL: ${{ github.event.pull_request.html_url }}
           TITLE: ${{ github.event.pull_request.title }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          # Dependabot's title: "Bump <name> from <old> to <new>" (a leading "v" optional).
-          range=$(printf '%s' "$TITLE" | sed -nE 's/^Bump .+ from v?([0-9]+)[^ ]* to v?([0-9]+)[^ ]*$/\1 \2/p')
-          if [ -z "$range" ]; then
-            echo "Not a single-dependency version bump; left open for review."
+
+          # Dependabot's title: "[prefix: ]Bump <name> from <old> to <new>[ in <directory>]".
+          version='v?([0-9]+)(\.[0-9]+)*([-+][0-9A-Za-z.-]+)?'
+          title_re="^([^:]+: )?[Bb]ump (.+) from ${version} to ${version}( in .+)?\$"
+          if [[ ! "$TITLE" =~ $title_re ]]; then
+            echo "Not a single-dependency version update; left open for review."
             exit 0
           fi
-          set -- $range
-          if [ "$1" != "$2" ]; then
-            echo "Major update ($1 to $2); left open for review."
+          old_major=${BASH_REMATCH[3]}
+          new_major=${BASH_REMATCH[6]}
+          if [ "$((10#$old_major))" -ne "$((10#$new_major))" ]; then
+            echo "Major update ($old_major to $new_major); left open for review."
             exit 0
           fi
-          gh pr merge --squash --delete-branch "$PR_URL"
+
+          # Wait for every other check on this commit: check runs from any app,
+          # and commit statuses. This workflow's own check runs are left out.
+          own_suite=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .check_suite_id)
+          [[ "$own_suite" =~ ^[0-9]+$ ]] || { echo "Cannot read this run's check suite."; exit 1; }
+          runs_jq='.check_runs[] | select(.check_suite.id != '"$own_suite"' and .name != "Merge a patch or minor update") |
+            (if .status != "completed" then "pending"
+             elif (.conclusion | IN("success", "neutral", "skipped")) then "pass"
+             else "fail" end) + " " + .name'
+          statuses_jq='.statuses[] |
+            (if .state == "pending" then "pending" elif .state == "success" then "pass" else "fail" end)
+            + " " + .context'
+          started=$SECONDS
+          sleep 45
+          while :; do
+            if [ $((SECONDS - started)) -ge 3000 ]; then
+              echo "The other checks were still running after 50 minutes; left open for review."
+              exit 0
+            fi
+            # A failed read is tried again, never taken to mean there are no checks.
+            if ! runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/check-runs?filter=latest&per_page=100" --jq "$runs_jq") ||
+               ! statuses=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/status?per_page=100" --jq "$statuses_jq"); then
+              echo "Could not read the checks; trying again."
+              sleep 30
+              continue
+            fi
+            # Anything but "pass" or "fail" counts as still running.
+            passed='' failed='' pending=''
+            while IFS= read -r check; do
+              case "$check" in
+                '') ;;
+                'pass '*) passed+="$check"$'\n' ;;
+                'fail '*) failed+="$check"$'\n' ;;
+                *) pending+="$check"$'\n' ;;
+              esac
+            done <<< "$runs"$'\n'"$statuses"
+            if [ -n "$failed" ]; then
+              echo "A check did not pass; left open for review:"
+              printf '%s' "$failed"
+              exit 0
+            fi
+            if [ -n "$passed" ] && [ -z "$pending" ]; then
+              echo "Every other check passed:"
+              printf '%s' "$passed"
+              break
+            fi
+            if [ -z "$passed$pending" ] && [ $((SECONDS - started)) -ge 180 ]; then
+              case "$HEAD_REF" in
+                dependabot/github_actions/*)
+                  echo "No other check runs on pull requests here; a GitHub Actions update merges without one."
+                  break ;;
+                *)
+                  echo "No other check on this pull request tests the update; left open for review."
+                  exit 0 ;;
+              esac
+            fi
+            sleep 30
+          done
+
+          # Exactly the commit that was checked: a newer push starts its own run.
+          gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA"
