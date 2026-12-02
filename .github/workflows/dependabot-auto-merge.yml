@@ -124,4 +124,25 @@ jobs:
           done
 
           # Exactly the commit that was checked: a newer push starts its own run.
-          gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+          for attempt in 1 2 3 4 5; do
+            if out=$(gh pr merge "$PR_URL" --squash --delete-branch --match-head-commit "$HEAD_SHA" 2>&1); then
+              echo "$out"
+              exit 0
+            fi
+            case "$out" in
+              *"merge conflict"* | *"cannot be cleanly created"*)
+                echo "It conflicts with the base branch now; Dependabot rebases it, which starts a new run."
+                exit 0 ;;
+              *"Head branch was modified"*)
+                echo "A newer commit was pushed; its own run takes over."
+                exit 0 ;;
+              *"Base branch was modified"* | *"not mergeable"*)
+                # Another pull request merged a moment ago; GitHub takes this one once it has caught up.
+                echo "The base branch moved while merging; trying again."
+                sleep 15 ;;
+              *)
+                echo "$out"
+                exit 1 ;;
+            esac
+          done
+          echo "The base branch kept moving; left open for review."
