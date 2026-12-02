@@ -1,11 +1,11 @@
 name: Dependabot auto-merge
 # Dependabot's pull requests merge themselves when nothing in them needs a
-# person. A single-dependency patch or minor update (a security fix included)
-# is squash-merged once every other check on the pull request has passed. These
-# stay open for review: a major update, a grouped update, an update whose
-# checks fail, and a package update in a repository whose pull requests run no
-# other check. A GitHub Actions update merges even without other checks: its
-# workflows run as before on the next push or schedule.
+# person. A patch or minor update (a security fix included), alone or in a group
+# whose every update is one, is squash-merged once every other check on the pull
+# request has passed. These stay open for review: a major update, a group with
+# one, an update whose checks fail, and a package update in a repository whose
+# pull requests run no other check. A GitHub Actions update merges even without
+# other checks: its workflows run as before on the next push or schedule.
 #
 # Only `gh` on the runner is used: no third-party action runs with this token.
 # Every EmpirioLabs-AI repository that uses Dependabot carries this same file.
@@ -51,17 +51,67 @@ jobs:
         run: |
           set -euo pipefail
 
-          # Dependabot's title: "[prefix: ]Bump <name> from <old> to <new>[ in <directory>]".
+          # Dependabot's title: "[prefix: ]Bump <name> from <old> to <new>[ in <directory>]",
+          # or for a group "[prefix: ]Bump the <group> group[ in <dir>| across <n> directories] with <n> updates".
           version='v?([0-9]+)(\.[0-9]+)*([-+][0-9A-Za-z.-]+)?'
           title_re="^([^:]+: )?[Bb]ump (.+) from ${version} to ${version}( in .+)?\$"
-          if [[ ! "$TITLE" =~ $title_re ]]; then
-            echo "Not a single-dependency version update; left open for review."
-            exit 0
-          fi
-          old_major=${BASH_REMATCH[3]}
-          new_major=${BASH_REMATCH[6]}
-          if [ "$((10#$old_major))" -ne "$((10#$new_major))" ]; then
-            echo "Major update ($old_major to $new_major); left open for review."
+          group_re='^([^:]+: )?[Bb]ump the [^ ]+ group( .+)? with [0-9]+ updates?$'
+          if [[ "$TITLE" =~ $title_re ]]; then
+            old_major=${BASH_REMATCH[3]}
+            new_major=${BASH_REMATCH[6]}
+            if [ "$((10#$old_major))" -ne "$((10#$new_major))" ]; then
+              echo "Major update ($old_major to $new_major); left open for review."
+              exit 0
+            fi
+          elif [[ "$TITLE" =~ $group_re ]]; then
+            # A group names each update and its type at the end of the commit Dependabot
+            # signed ("updated-dependencies:" to "..."); only that last block is read.
+            read_ok=''
+            for attempt in 1 2 3; do
+              if message=$(gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA" --jq \
+                  'if .author.login == "dependabot[bot]" and .commit.verification.verified then .commit.message else "" end'); then
+                read_ok=1
+                break
+              fi
+              if [ "$attempt" -lt 3 ]; then
+                echo "Could not read the commit; trying again."
+                sleep 30
+              fi
+            done
+            if [ -z "$read_ok" ]; then
+              echo "The commit could not be read; left open for review."
+              exit 0
+            fi
+            if [ -z "$message" ]; then
+              echo "The commit is not Dependabot's verified commit; left open for review."
+              exit 0
+            fi
+            # Each block's updates, typed ones and patch or minor ones are counted; the last closed block's count.
+            names='' typed='' small='' block='' inside='' n=0 t=0 s=0 lines=''
+            while IFS= read -r line; do
+              if [ "$line" = 'updated-dependencies:' ]; then
+                inside=1 n=0 t=0 s=0 lines=''
+              elif [ -n "$inside" ] && [ "$line" = '...' ]; then
+                inside='' names=$n typed=$t small=$s block=$lines
+              elif [ -n "$inside" ]; then
+                lines+="$line"$'\n'
+                case "$line" in
+                  '- dependency-name: '*) n=$((n + 1)) ;;
+                  '  update-type: version-update:semver-patch' | '  update-type: version-update:semver-minor')
+                    t=$((t + 1)) s=$((s + 1)) ;;
+                  '  update-type: '*) t=$((t + 1)) ;;
+                esac
+              fi
+            done <<< "$message"
+            # Anything but one positive count shared by all three leaves it open.
+            if ! [[ "$names" =~ ^[1-9][0-9]*$ && "$typed" == "$names" && "$small" == "$names" ]]; then
+              echo "A group with a major update, or one whose updates the commit does not all type; left open for review:"
+              printf '%s' "$block"
+              exit 0
+            fi
+            echo "A group of $names patch or minor updates."
+          else
+            echo "Not a single-dependency or grouped version update; left open for review."
             exit 0
           fi
 
