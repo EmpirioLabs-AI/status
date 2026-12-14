@@ -1,0 +1,32 @@
+name: Daily dependency graph check
+# Runs the dependency graph job of dependabot-auto-merge.yml once a day. That
+# job clears a manifest GitHub's dependency graph still lists after its file
+# left main, which opens alerts no pull request can fix. The schedule has a
+# file of its own because GitHub turns off a public repository's scheduled
+# workflow after 60 days without activity, and a workflow turned off runs on
+# nothing: in the auto-merge workflow, that would stop Dependabot's merges too.
+# Turned off here, only this daily run stops; a push that changes a manifest
+# still starts the job.
+#
+# Every EmpirioLabs-AI repository that uses Dependabot carries this same file.
+on:
+  schedule:
+    - cron: '41 7 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  graph:
+    name: Dependabot auto-merge
+    if: github.repository_owner == 'EmpirioLabs-AI'
+    # GitHub holds every job of the called workflow, a skipped one included, to
+    # what this job allows; each job still gets only what it asks for itself
+    # (the dependency graph job, contents: write).
+    permissions:
+      actions: read
+      checks: read
+      statuses: read
+      contents: write
+      pull-requests: write
+    uses: ./.github/workflows/dependabot-auto-merge.yml

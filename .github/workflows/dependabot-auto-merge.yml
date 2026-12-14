@@ -7,20 +7,45 @@ name: Dependabot auto-merge
 # pull requests run no other check. A GitHub Actions update merges even without
 # other checks: its workflows run as before on the next push or schedule.
 #
+# The second job clears a manifest GitHub's dependency graph still lists after
+# its file left main. The graph kept two that way in 2026, and each new advisory
+# on their old packages opened an alert that no pull request could fix. The job
+# commits an empty manifest at that path, which the graph reads as having no
+# dependencies, then removes it in a second commit. It runs when a push to main
+# changes a manifest, once a day from dependency-graph-daily.yml, and by hand.
+# This file has no schedule of its own: GitHub turns off a public repository's
+# scheduled workflow after 60 days without activity, and a workflow turned off
+# runs on nothing, Dependabot's pull requests included.
+#
 # Only `gh` on the runner is used: no third-party action runs with this token.
 # Every EmpirioLabs-AI repository that uses Dependabot carries this same file.
 on:
   pull_request:
     types: [opened, reopened, synchronize]
+  push:
+    branches: [main]
+    paths:
+      - '**/package.json'
+      - '**/package-lock.json'
+      - '**/npm-shrinkwrap.json'
+      - '**/pyproject.toml'
+      - '**/*requirements*.txt'
+      - '**/*requirements*.in'
+      - '**/requirements/**'
+      - '**/go.mod'
+  # dependency-graph-daily.yml, once a day.
+  workflow_call:
+  workflow_dispatch:
+    inputs:
+      clear:
+        description: 'Paths not on main to clear from the dependency graph now, space-separated'
+        type: string
+        required: false
+        default: ''
 
 # Each job sets the token permissions it needs; anything else reads only.
 permissions:
   contents: read
-
-# A newer push to the pull request replaces the run that was waiting.
-concurrency:
-  group: dependabot-auto-merge-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
 
 jobs:
   merge:
@@ -34,6 +59,10 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    # A newer push to the pull request replaces the run that was waiting.
+    concurrency:
+      group: dependabot-auto-merge-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
     permissions:
       actions: read # this run's own check suite, to leave it out
       checks: read # the other checks on the pull request
@@ -196,3 +225,307 @@ jobs:
             esac
           done
           echo "The base branch kept moving; left open for review."
+
+  graph:
+    name: Clear a manifest the dependency graph kept
+    if: github.repository_owner == 'EmpirioLabs-AI' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    # One run at a time, and a run that is clearing a path is never cancelled.
+    concurrency:
+      group: dependency-graph-upkeep
+      cancel-in-progress: false
+    permissions:
+      contents: write # the empty manifest and its removal
+    steps:
+      - name: Clear each manifest the graph lists that is not on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CLEAR: ${{ inputs.clear }}
+        run: |
+          set -euo pipefail
+          repo=$GITHUB_REPOSITORY
+          # Seconds: how long a manifest must stay listed before it is cleared, and the
+          # longest each change is waited for in the graph.
+          limit=600
+          how='runbooks/dependency-security.md, A ghost manifest in GitHub'"'"'s dependency graph'
+
+          # A read is tried three times, 30 seconds apart, and sets got to what it read. One that
+          # keeps failing ends the run quietly; the next run, a day later at most, tries again.
+          read_gh() {
+            local attempt
+            for attempt in 1 2 3; do
+              if got=$(gh "$@"); then
+                return 0
+              fi
+              if [ "$attempt" -lt 3 ]; then sleep 30; fi
+            done
+            return 1
+          }
+          stop() {
+            echo "::warning::$1; the next run tries again."
+            exit 0
+          }
+
+          read_gh api "repos/$repo" --jq .default_branch || stop "Could not read the repository"
+          branch=$got
+          prefix="/$repo/blob/$branch/"
+          query='query($owner: String!, $name: String!, $endCursor: String) {
+            repository(owner: $owner, name: $name) {
+              dependencyGraphManifests(first: 100, after: $endCursor) {
+                pageInfo { hasNextPage endCursor }
+                nodes { blobPath dependenciesCount }
+              }
+            }
+          }'
+          # Sets got to each manifest the graph lists, as "<dependencies> <blob path>".
+          graph() {
+            read_gh api graphql --paginate -f owner="${repo%%/*}" -f name="${repo#*/}" -f query="$query" \
+              --jq '.data.repository.dependencyGraphManifests.nodes[] | "\(.dependenciesCount) \(.blobPath)"'
+          }
+          # Sets got to every file on the branch, one path a line, or TRUNCATED when GitHub cannot list them all.
+          files() {
+            read_gh api "repos/$repo/git/trees/$branch?recursive=1" \
+              --jq 'if .truncated then "TRUNCATED" else (.tree[] | select(.type == "blob") | .path) end'
+          }
+          # Sets count to the graph's count for a path (from a listing), or to nothing when it does not list it.
+          count_of() {
+            local line
+            count=''
+            while IFS= read -r line; do
+              if [ "${line#* }" = "$prefix$2" ]; then
+                count=${line%% *}
+                return 0
+              fi
+            done <<< "$1"
+          }
+          # Whether a line of text is exactly the given string.
+          has_line() {
+            [[ $'\n'"$1"$'\n' == *$'\n'"$2"$'\n'* ]]
+          }
+          # Sets found to "<dependencies> <path>" for each manifest the graph lists with
+          # dependencies whose file is not on the branch. Returns 1 when a read failed, 2
+          # when the branch is too large to list.
+          kept() {
+            local listing tree line count path
+            found=''
+            graph || return 1
+            listing=$got
+            files || return 1
+            tree=$got
+            [ "$tree" != TRUNCATED ] || return 2
+            while IFS= read -r line; do
+              count=${line%% *}
+              path=${line#* }
+              case "$path" in
+                "$prefix"*) path=${path#"$prefix"} ;;
+                *) continue ;;
+              esac
+              [[ "$count" =~ ^[0-9]+$ ]] && [ "$count" -gt 0 ] || continue
+              has_line "$tree" "$path" || found+="$count $path"$'\n'
+            done <<< "$listing"
+          }
+          # Whether this job writes an empty manifest of the path's kind.
+          known_kind() {
+            case "${1##*/}" in
+              package.json | package-lock.json | npm-shrinkwrap.json | pyproject.toml | go.mod | *.txt | *.in) return 0 ;;
+              *) return 1 ;;
+            esac
+          }
+          # An empty manifest of the path's kind.
+          placeholder() {
+            case "${1##*/}" in
+              package.json) printf '{\n  "name": "dependency-graph-placeholder",\n  "private": true\n}\n' ;;
+              package-lock.json | npm-shrinkwrap.json)
+                printf '{\n  "name": "dependency-graph-placeholder",\n  "lockfileVersion": 3,\n  "requires": true,\n  "packages": {\n    "": {\n      "name": "dependency-graph-placeholder"\n    }\n  }\n}\n' ;;
+              pyproject.toml) printf '[project]\nname = "dependency-graph-placeholder"\nversion = "0.0.0"\n' ;;
+              go.mod) printf 'module dependency-graph-placeholder\n\ngo 1.22\n' ;;
+              *.txt | *.in) printf '# dependency-graph-placeholder\n' ;;
+            esac
+          }
+
+          manual=''
+          if [ -n "$CLEAR" ]; then
+            # A run by hand clears the paths it names at once, kept or not (a test of the job, or a path
+            # this job tried in the last week).
+            manual=1
+            files || stop "Could not list $branch"
+            tree=$got
+            if [ "$tree" = TRUNCATED ]; then
+              echo "::error::$branch has too many files to list in one read."
+              exit 1
+            fi
+            found=''
+            read -ra asked <<< "$CLEAR"
+            for path in "${asked[@]}"; do
+              if has_line "$tree" "$path"; then
+                echo "::error::$path is on $branch; only a path that is not can be cleared."
+                exit 1
+              fi
+              found+="0 $path"$'\n'
+            done
+          else
+            kept && status=0 || status=$?
+            case $status in
+              0) ;;
+              2) echo "::warning::$branch has too many files to list in one read; python tools/audit_supply_chain.py checks it instead."
+                 exit 0 ;;
+              *) stop "Could not read the dependency graph or $branch" ;;
+            esac
+            if [ -z "$found" ]; then
+              echo "Every manifest GitHub's dependency graph lists is on $branch."
+              exit 0
+            fi
+            echo "The dependency graph lists these, which are not on $branch:"
+            printf '%s' "$found"
+            # GitHub reads a push within a minute or two: one still listed ten minutes on was kept.
+            first=$found
+            started=$SECONDS
+            while [ -n "$found" ] && [ $((SECONDS - started)) -lt "$limit" ]; do
+              sleep 30
+              kept && status=0 || status=$?
+              [ "$status" = 0 ] || stop "Could not read the dependency graph or $branch"
+            done
+            if [ -z "$found" ]; then
+              echo "The dependency graph caught up with $branch; nothing to clear."
+              exit 0
+            fi
+            # Only what was listed from the start; a path that appeared meanwhile waits for the next run.
+            first_paths=''
+            while read -r _ path; do first_paths+="$path"$'\n'; done <<< "$first"
+            still=''
+            while read -r count path; do
+              [ -n "$path" ] || continue
+              if has_line "$first_paths" "$path"; then still+="$count $path"$'\n'; fi
+            done <<< "$found"
+            found=$still
+          fi
+
+          since=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          todo=''
+          while read -r count path; do
+            [ -n "$path" ] || continue
+            if ! [[ "$path" =~ ^[A-Za-z0-9._/-]+$ ]] || [[ "$path" == .github/workflows/* ]] || ! known_kind "$path"; then
+              echo "::warning::GitHub's dependency graph still lists $path ($count dependencies), which is not on $branch, and this job cannot write that path: clear it by hand ($how)."
+              continue
+            fi
+            if [ -z "$manual" ]; then
+              read_gh api "repos/$repo/commits?sha=$branch&path=$path&since=$since&per_page=20" \
+                --jq '[.[] | select(.author.login == "github-actions[bot]")] | length' || stop "Could not read the history of $path"
+              recent=$got
+              if [ "$recent" != 0 ]; then
+                echo "::warning::This job cleared $path in the last seven days and the graph lists it again: clear it by hand ($how)."
+                continue
+              fi
+            fi
+            todo+="$count $path"$'\n'
+          done <<< "$found"
+          if [ -z "$todo" ]; then
+            exit 0
+          fi
+
+          # 1. An empty manifest at each path: GitHub's graph reads it as having no dependencies.
+          written=''
+          while read -r count path; do
+            [ -n "$path" ] || continue
+            if [ -n "$manual" ]; then
+              message="Clear $path from GitHub's dependency graph (1 of 2)"$'\n\n'"Run by hand. This empty manifest makes the graph list no dependencies here; the next commit removes it."
+            else
+              message="Clear $path from GitHub's dependency graph (1 of 2)"$'\n\n'"The graph still listed $count dependencies here after the file left $branch, so each new advisory on one of them opened an alert that no pull request could fix. This empty manifest makes it list none; the next commit removes it."
+            fi
+            content=$(placeholder "$path" | base64 -w0)
+            if sha=$(gh api -X PUT "repos/$repo/contents/$path" -f message="$message" -f content="$content" \
+                -f branch="$branch" --jq .content.sha 2>&1); then
+              written+="$sha $path"$'\n'
+              echo "Placed an empty manifest at $path."
+            else
+              echo "::warning::Could not place an empty manifest at $path: $sha"
+            fi
+          done <<< "$todo"
+          if [ -z "$written" ]; then
+            exit 0
+          fi
+
+          # 2. Wait until the graph lists none of the paths with dependencies: with none, or not at
+          # all (a placeholder it does not count as a manifest, such as a .in file holding only a
+          # comment). A read that fails or comes back empty proves nothing, so it is waited out.
+          started=$SECONDS
+          while :; do
+            if graph && [ -n "$got" ]; then
+              listing=$got
+              waiting=''
+              while read -r sha path; do
+                [ -n "$path" ] || continue
+                count_of "$listing" "$path"
+                [ -z "$count" ] || [ "$count" = 0 ] || waiting+=" $path ($count)"
+              done <<< "$written"
+              if [ -z "$waiting" ]; then
+                echo "The dependency graph lists none of them with dependencies."
+                break
+              fi
+              waiting="still lists$waiting"
+            else
+              waiting='could not be read'
+            fi
+            if [ $((SECONDS - started)) -ge "$limit" ]; then
+              echo "::warning::After ten minutes the dependency graph $waiting; the placeholders come off again, and those paths need a person ($how)."
+              break
+            fi
+            sleep 30
+          done
+
+          # 3. Remove each placeholder, as long as it is still exactly what this run wrote.
+          failed=''
+          while read -r sha path; do
+            [ -n "$path" ] || continue
+            message="Clear $path from GitHub's dependency graph (2 of 2)"$'\n\n'"Remove the empty manifest the commit before placed here."
+            removed=''
+            for attempt in 1 2 3 4 5; do
+              if out=$(gh api -X DELETE "repos/$repo/contents/$path" -f message="$message" -f sha="$sha" \
+                  -f branch="$branch" --jq .commit.sha 2>&1); then
+                removed=1
+                echo "Removed the placeholder at $path."
+                break
+              fi
+              echo "Could not remove the placeholder at $path yet: $out"
+              if [ "$attempt" -lt 5 ]; then sleep 30; fi
+            done
+            [ -n "$removed" ] || failed+=" $path"
+          done <<< "$written"
+          if [ -n "$failed" ]; then
+            echo "::error::The placeholder is still on $branch at$failed: remove it by hand ($how)."
+            exit 1
+          fi
+
+          # 4. Wait until the graph no longer lists the paths.
+          started=$SECONDS
+          listed='?' full=''
+          while :; do
+            if graph && [ -n "$got" ]; then
+              listing=$got
+              listed='' full=''
+              while read -r sha path; do
+                [ -n "$path" ] || continue
+                count_of "$listing" "$path"
+                if [ -n "$count" ]; then
+                  listed+=" $path"
+                  [ "$count" = 0 ] || full+=" $path ($count)"
+                fi
+              done <<< "$written"
+              if [ -z "$listed" ]; then
+                echo "Cleared: the dependency graph no longer lists any of them."
+                break
+              fi
+            fi
+            if [ $((SECONDS - started)) -ge "$limit" ]; then
+              if [ "$listed" = '?' ]; then
+                echo "::warning::The dependency graph could not be read after the placeholders came off; the next run checks it."
+              elif [ -n "$full" ]; then
+                echo "::warning::After ten minutes the dependency graph still lists$full with dependencies: those paths need a person ($how)."
+              else
+                echo "The dependency graph still lists$listed, with no dependencies, which opens no alert."
+              fi
+              break
+            fi
+            sleep 30
+          done
