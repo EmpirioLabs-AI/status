@@ -655,6 +655,23 @@ function renderHtml({ config, sites, overall, incidents, generatedAt, modelsStat
   const title = sw.name || "Status";
   const fav = sw.favicon || "";
   const logo = sw.logoUrl || "";
+  const canonicalHost = (sw.cname || "status.empiriolabs.ai").replace(/^https?:\/\//, "").replace(/\/+$/, "");
+  const canonicalUrl = `https://${canonicalHost}/`;
+  const pageTitle = `${title} Status`;
+  const pageDescription = "Live operational status, uptime history, and incident updates for EmpirioLabs AI API, Playground, GPU Cloud, Hosted Agents, and MCP services.";
+  const ogImage = "https://media.empiriolabs.ai/assets/og/og-home-v4.jpg";
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "WebPage",
+    "@id": `${canonicalUrl}#webpage`,
+    name: pageTitle,
+    url: canonicalUrl,
+    description: pageDescription,
+    dateModified: generatedAt,
+    isPartOf: { "@type": "WebSite", "@id": "https://empiriolabs.ai/#website", name: "EmpirioLabs AI", url: "https://empiriolabs.ai" },
+    publisher: { "@type": "Organization", "@id": "https://empiriolabs.ai/#organization", name: "EmpirioLabs AI", url: "https://empiriolabs.ai" },
+    about: { "@type": "Organization", "@id": "https://empiriolabs.ai/#organization", name: "EmpirioLabs AI", url: "https://empiriolabs.ai" },
+  }).replace(/</g, "\\u003c");
 
   const banner = (() => {
     if (overall === "up")
@@ -776,8 +793,27 @@ function renderHtml({ config, sites, overall, incidents, generatedAt, modelsStat
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>${escapeHtml(title)} Status</title>
-<meta name="description" content="Live operational status of EmpirioLabs AI services." />
+<title>${escapeHtml(pageTitle)}</title>
+<meta name="description" content="${escapeHtml(pageDescription)}" />
+<link rel="canonical" href="${escapeHtml(canonicalUrl)}" />
+<meta property="og:site_name" content="EmpirioLabs AI" />
+<meta property="og:type" content="website" />
+<meta property="og:url" content="${escapeHtml(canonicalUrl)}" />
+<meta property="og:title" content="${escapeHtml(pageTitle)}" />
+<meta property="og:description" content="${escapeHtml(pageDescription)}" />
+<meta property="og:image" content="${escapeHtml(ogImage)}" />
+<meta property="og:image:secure_url" content="${escapeHtml(ogImage)}" />
+<meta property="og:image:alt" content="EmpirioLabs AI Status" />
+<meta name="twitter:card" content="summary_large_image" />
+<meta name="twitter:site" content="@empiriolabsai" />
+<meta name="twitter:creator" content="@empiriolabsai" />
+<meta name="twitter:title" content="${escapeHtml(pageTitle)}" />
+<meta name="twitter:description" content="${escapeHtml(pageDescription)}" />
+<meta name="twitter:image" content="${escapeHtml(ogImage)}" />
+<meta name="twitter:image:alt" content="EmpirioLabs AI Status" />
+<link rel="alternate" type="application/atom+xml" title="${escapeHtml(pageTitle)} Atom Feed" href="${escapeHtml(canonicalUrl)}feed.xml" />
+<link rel="alternate" type="application/json" title="${escapeHtml(pageTitle)} JSON Summary" href="${escapeHtml(canonicalUrl)}summary.json" />
+<script type="application/ld+json">${jsonLd}</script>
 <meta name="theme-color" content="#000815" />
 <meta name="color-scheme" content="dark" />
 ${fav ? `<link rel="icon" href="${escapeHtml(fav)}" />` : ""}
@@ -2184,7 +2220,7 @@ function main() {
   // 404 fallback
   writeFileSync(
     join(OUT, "404.html"),
-    `<!doctype html><meta charset=utf-8><title>Not found</title><style>body{background:#000815;color:#e6edf6;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}a{color:#4a9bff}</style><div style="text-align:center"><h1 style="font-size:1.5rem;margin:0 0 8px">404</h1><p>Page not found. <a href="/">Back to status</a>.</p></div>`
+    `<!doctype html><meta charset=utf-8><meta name="robots" content="noindex, nofollow"><title>Not found</title><style>body{background:#000815;color:#e6edf6;font-family:Inter,system-ui,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}a{color:#4a9bff}</style><div style="text-align:center"><h1 style="font-size:1.5rem;margin:0 0 8px">404</h1><p>Page not found. <a href="/">Back to status</a>.</p></div>`
   );
 
   // robots
