@@ -1,15 +1,15 @@
 {
   "version": 1,
-  "updated_at": 1797349125,
+  "updated_at": 1797349420,
   "sites": {
     "agents": {
       "name": "Hosted Agents",
       "url": "https://api.empiriolabs.ai/v1/hosted-agents/health",
       "first_seen": 1780222575,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 323,
+      "last_latency_ms": 477,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -636,11 +636,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 278208,
-          "lat_count": 752
+          "lat_sum": 279844,
+          "lat_count": 756
         }
       }
     },
@@ -648,10 +648,10 @@
       "name": "API Gateway",
       "url": "https://api.empiriolabs.ai/readyz",
       "first_seen": 1776954273,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 317,
+      "last_latency_ms": 345,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -1278,11 +1278,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 203518,
-          "lat_count": 752
+          "lat_sum": 204678,
+          "lat_count": 756
         }
       }
     },
@@ -1290,10 +1290,10 @@
       "name": "Dashboard",
       "url": "https://platform.empiriolabs.ai/auth/login",
       "first_seen": 1791942653,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 418,
+      "last_latency_ms": 755,
       "last_error": null,
       "buckets": {
         "2026-10-14": {
@@ -1731,11 +1731,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 444305,
-          "lat_count": 752
+          "lat_sum": 447281,
+          "lat_count": 756
         }
       }
     },
@@ -1743,10 +1743,10 @@
       "name": "Documentation",
       "url": "https://docs.empiriolabs.ai",
       "first_seen": 1776954273,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 658,
+      "last_latency_ms": 1047,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -2373,11 +2373,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 511655,
-          "lat_count": 752
+          "lat_sum": 515384,
+          "lat_count": 756
         }
       }
     },
@@ -2385,10 +2385,10 @@
       "name": "GPU Cloud",
       "url": "https://api.empiriolabs.ai/v1/gpu/catalog",
       "first_seen": 1780220775,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 318,
+      "last_latency_ms": 426,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -3015,11 +3015,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 269393,
-          "lat_count": 752
+          "lat_sum": 270906,
+          "lat_count": 756
         }
       }
     },
@@ -3027,10 +3027,10 @@
       "name": "MCP Server",
       "url": "https://mcp.empiriolabs.ai/livez",
       "first_seen": 1791942653,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 334,
+      "last_latency_ms": 680,
       "last_error": null,
       "buckets": {
         "2026-10-14": {
@@ -3468,11 +3468,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 410575,
-          "lat_count": 752
+          "lat_sum": 413242,
+          "lat_count": 756
         }
       }
     },
@@ -3480,10 +3480,10 @@
       "name": "Media Delivery",
       "url": "https://media.empiriolabs.ai/assets/empirio-og-logo.png",
       "first_seen": 1792020422,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 622,
+      "last_latency_ms": 747,
       "last_error": null,
       "buckets": {
         "2026-10-14": {
@@ -3921,11 +3921,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 456104,
-          "lat_count": 752
+          "lat_sum": 459176,
+          "lat_count": 756
         }
       }
     },
@@ -3933,10 +3933,10 @@
       "name": "Models",
       "url": "https://api.empiriolabs.ai/health",
       "first_seen": 1776954273,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 749,
+      "last_latency_ms": 500,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -4563,11 +4563,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 340610,
-          "lat_count": 752
+          "lat_sum": 342893,
+          "lat_count": 756
         }
       }
     },
@@ -4575,10 +4575,10 @@
       "name": "Website",
       "url": "https://empiriolabs.ai",
       "first_seen": 1776954273,
-      "last_seen": 1797349125,
+      "last_seen": 1797349420,
       "last_status": "up",
       "last_code": 200,
-      "last_latency_ms": 432,
+      "last_latency_ms": 177,
       "last_error": null,
       "buckets": {
         "2026-09-17": {
@@ -5205,11 +5205,11 @@
           "lat_count": 1156
         },
         "2026-12-15": {
-          "checks": 752,
-          "up": 752,
+          "checks": 756,
+          "up": 756,
           "down": 0,
-          "lat_sum": 206239,
-          "lat_count": 752
+          "lat_sum": 207018,
+          "lat_count": 756
         }
       }
     }
