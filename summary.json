@@ -1,0 +1,78 @@
+{
+  "generatedAt": "2026-12-26T13:28:11.256Z",
+  "overall": "up",
+  "sites": [
+    {
+      "name": "Website",
+      "slug": "website",
+      "url": "https://empiriolabs.ai",
+      "status": "up",
+      "uptimePercent": 99.9909177603197,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "Documentation",
+      "slug": "documentation",
+      "url": "https://docs.empiriolabs.ai",
+      "status": "up",
+      "uptimePercent": 99.9806998024568,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "API Gateway",
+      "slug": "api",
+      "url": "https://api.empiriolabs.ai/readyz",
+      "status": "up",
+      "uptimePercent": 99.96367598982928,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "Models",
+      "slug": "models",
+      "url": "https://api.empiriolabs.ai/health",
+      "status": "up",
+      "uptimePercent": 99.99432347131082,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "GPU Cloud",
+      "slug": "gpu-cloud",
+      "url": "https://api.empiriolabs.ai/v1/gpu/catalog",
+      "status": "up",
+      "uptimePercent": 99.98978248035965,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "Hosted Agents",
+      "slug": "agents",
+      "url": "https://api.empiriolabs.ai/v1/hosted-agents/health",
+      "status": "up",
+      "uptimePercent": 99.99432347131082,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "Dashboard",
+      "slug": "dashboard",
+      "url": "https://platform.empiriolabs.ai/auth/login",
+      "status": "up",
+      "uptimePercent": 99.96764064335196,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "MCP Server",
+      "slug": "mcp",
+      "url": "https://mcp.empiriolabs.ai/livez",
+      "status": "up",
+      "uptimePercent": 99.97842683701475,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    },
+    {
+      "name": "Media Delivery",
+      "slug": "media-delivery",
+      "url": "https://media.empiriolabs.ai/assets/empirio-og-logo.png",
+      "status": "up",
+      "uptimePercent": 99.99038230343832,
+      "lastUpdated": "2026-12-26T13:24:11.000Z"
+    }
+  ]
+}
